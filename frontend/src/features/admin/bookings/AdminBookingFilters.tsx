@@ -1,10 +1,12 @@
 import {
   CalendarDays,
   CheckCircle,
+  Clock,
   Filter,
   LayoutGrid,
   RotateCw,
   Search,
+  TimerOff,
   X,
   XCircle,
 } from "lucide-react"
@@ -55,7 +57,7 @@ export function AdminBookingFilters({
       {/* Top row: Status Tabs & Quick Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
         {/* Status Pill Selector */}
-        <div className="flex items-center gap-1.5 rounded-xl bg-gray-100 p-1 text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-gray-100 p-1 text-xs font-bold">
           <button
             type="button"
             onClick={() => onSelectStatus("ALL")}
@@ -67,6 +69,18 @@ export function AdminBookingFilters({
           >
             <Filter className="h-3.5 w-3.5" />
             <span>Tất cả</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectStatus("PENDING_PAYMENT")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-all ${
+              selectedStatus === "PENDING_PAYMENT"
+                ? "bg-amber-600 text-white shadow-xs"
+                : "text-gray-500 hover:text-gray-900"
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            <span>Chờ thanh toán</span>
           </button>
           <button
             type="button"
@@ -91,6 +105,18 @@ export function AdminBookingFilters({
           >
             <XCircle className="h-3.5 w-3.5" />
             <span>Đã hủy</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectStatus("EXPIRED")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-all ${
+              selectedStatus === "EXPIRED"
+                ? "bg-gray-600 text-white shadow-xs"
+                : "text-gray-500 hover:text-gray-900"
+            }`}
+          >
+            <TimerOff className="h-3.5 w-3.5" />
+            <span>Hết hạn</span>
           </button>
         </div>
 

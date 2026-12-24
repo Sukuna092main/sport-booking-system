@@ -1,57 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { bookingsApi } from "@/lib/api/bookings"
 import type {
-  BookingItem,
   BookingStatus,
   CreateBookingPayload,
 } from "./types"
-
-/* ------------------------------------------------------------------ */
-/*  Session Mock Storage Helper (for local demo & before BE handoff)  */
-/* ------------------------------------------------------------------ */
-
-const MOCK_STORAGE_KEY = "sport_mock_user_bookings"
-
-export function getMockBookings(): BookingItem[] {
-  try {
-    const raw = sessionStorage.getItem(MOCK_STORAGE_KEY)
-    if (raw) return JSON.parse(raw) as BookingItem[]
-  } catch {
-    // fallback
-  }
-  return []
-}
-
-export function saveMockBooking(booking: BookingItem): void {
-  try {
-    const existing = getMockBookings()
-    const updated = [booking, ...existing.filter((b) => b.id !== booking.id)]
-    sessionStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(updated))
-  } catch {
-    // fallback
-  }
-}
-
-export function updateMockBookingStatus(
-  bookingId: string,
-  status: BookingStatus
-): BookingItem | null {
-  try {
-    const existing = getMockBookings()
-    const target = existing.find((b) => b.id === bookingId)
-    if (target) {
-      target.status = status
-      if (status === "CANCELLED") {
-        target.cancelledAt = new Date().toISOString()
-      }
-      sessionStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(existing))
-      return target
-    }
-  } catch {
-    // fallback
-  }
-  return null
-}
 
 /* ------------------------------------------------------------------ */
 /*  Query keys                                                        */
@@ -78,30 +30,7 @@ export function useMyBookings(params?: {
 }) {
   return useQuery({
     queryKey: bookingsQueryKeys.list(params),
-    queryFn: async () => {
-      try {
-        const response = await bookingsApi.listMyBookings(params)
-        return response
-      } catch (err: unknown) {
-        const status = (err as { response?: { status?: number } })?.response?.status
-        if (status === 401 || status === 403) {
-          throw err
-        }
-        // Fallback to local session storage bookings before BE handoff
-        const local = getMockBookings()
-        const filtered = params?.status
-          ? local.filter((b) => b.status === params.status)
-          : local
-        return {
-          data: filtered,
-          meta: {
-            page: params?.page ?? 1,
-            pageSize: params?.pageSize ?? 20,
-            total: filtered.length,
-          },
-        }
-      }
-    },
+    queryFn: () => bookingsApi.listMyBookings(params),
     staleTime: 1000 * 10,
   })
 }
@@ -112,22 +41,7 @@ export function useMyBookings(params?: {
 export function useMyBooking(bookingId: string) {
   return useQuery({
     queryKey: bookingsQueryKeys.detail(bookingId),
-    queryFn: async () => {
-      try {
-        const response = await bookingsApi.getMyBooking(bookingId)
-        return response.data
-      } catch (err: unknown) {
-        const status = (err as { response?: { status?: number } })?.response?.status
-        if (status === 401 || status === 403) {
-          throw err
-        }
-        // Fallback to local session storage
-        const local = getMockBookings()
-        const found = local.find((b) => b.id === bookingId)
-        if (found) return found
-        throw new Error("Không tìm thấy thông tin đặt sân.", { cause: err })
-      }
-    },
+    queryFn: () => bookingsApi.getMyBooking(bookingId).then((r) => r.data),
     enabled: !!bookingId,
     retry: false,
   })
@@ -148,15 +62,11 @@ export function useCreateBooking() {
       idempotencyKey?: string
     }) => bookingsApi.createBooking(payload, idempotencyKey),
 
-    onSuccess: (response) => {
+    onSuccess: () => {
       // Invalidate queries so lists update
       queryClient.invalidateQueries({ queryKey: bookingsQueryKeys.all })
       // Invalidate court availability so newly booked slots reflect as unavailable
       queryClient.invalidateQueries({ queryKey: ["courts", "availability"] })
-      // Also cache in local session for offline/mock resilience
-      if (response?.data) {
-        saveMockBooking(response.data)
-      }
     },
   })
 }
@@ -164,40 +74,14 @@ export function useCreateBooking() {
 /**
  * useCancelMyBooking — mutation to call POST /bookings/{id}/cancel
  * On success, refreshes bookings and court availability caches.
+ * Failures always reach the caller: only the server may decide a booking is cancelled.
  */
 export function useCancelMyBooking() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (bookingId: string) => {
-      try {
-        const res = await bookingsApi.cancelMyBooking(bookingId)
-        return res.data
-      } catch (err: unknown) {
-        const axiosErr = err as {
-          response?: {
-            status?: number
-            data?: {
-              error?: {
-                code?: string
-              }
-            }
-          }
-        }
-        const status = axiosErr?.response?.status
-        const code = axiosErr?.response?.data?.error?.code
-
-        // Do NOT swallow business rule violations (cancellation_closed, already_cancelled, 401/403)
-        if (code === "cancellation_closed" || code === "already_cancelled" || status === 401 || status === 403) {
-          throw err
-        }
-
-        // Fallback for mock if BE endpoint is not ready (404/501)
-        const updated = updateMockBookingStatus(bookingId, "CANCELLED")
-        if (updated) return updated
-        throw err
-      }
-    },
+    mutationFn: (bookingId: string) =>
+      bookingsApi.cancelMyBooking(bookingId).then((r) => r.data),
     onSuccess: (cancelled) => {
       // Refresh My Bookings list and details
       queryClient.invalidateQueries({ queryKey: bookingsQueryKeys.all })

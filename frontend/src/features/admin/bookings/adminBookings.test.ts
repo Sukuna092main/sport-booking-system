@@ -167,6 +167,17 @@ describe("Admin Booking Management Tests (SRS FR-17, BR-14 & OpenAPI 0.5.0)", ()
       expect(result.code).toBe("PAST_START_TIME")
     })
 
+    it("rejects EXPIRED and allows PENDING_PAYMENT before the first slot, same as the backend", () => {
+      const slots = [makeSlot("s1", 9, 10, "2026-10-25")]
+
+      const expired = checkAdminBookingCancelEligibility({ status: "EXPIRED", slots }, fixedNow)
+      expect(expired.canCancel).toBe(false)
+      expect(expired.code).toBe("EXPIRED")
+
+      const pending = checkAdminBookingCancelEligibility({ status: "PENDING_PAYMENT", slots }, fixedNow)
+      expect(pending.canCancel).toBe(true)
+    })
+
     it("rejects cancellation when booking has empty slots array", () => {
       const booking: AdminBookingItem = {
         id: "bk-5",

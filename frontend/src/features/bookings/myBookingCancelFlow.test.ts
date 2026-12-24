@@ -150,6 +150,17 @@ describe("WBS: My Booking & Cancel Flow Contract & Business Rule Tests", () => {
       expect(result.code).toBe("ALREADY_CANCELLED")
     })
 
+    it("rejects EXPIRED and allows PENDING_PAYMENT before the first slot, same as the backend", () => {
+      const slots = [makeSlot("s1", 9, 10, "2026-10-25")]
+
+      const expired = checkBookingCancellationEligibility({ status: "EXPIRED", slots }, undefined, fixedNow)
+      expect(expired.canCancel).toBe(false)
+      expect(expired.code).toBe("EXPIRED")
+
+      const pending = checkBookingCancellationEligibility({ status: "PENDING_PAYMENT", slots }, undefined, fixedNow)
+      expect(pending.canCancel).toBe(true)
+    })
+
     it("rejects cancellation if booking has empty slots array", () => {
       const booking: BookingItem = {
         id: "bk-6",
@@ -311,6 +322,12 @@ describe("WBS: My Booking & Cancel Flow Contract & Business Rule Tests", () => {
       const parsed = parseCancelError(error)
       expect(parsed.code).toBe("unauthorized")
       expect(parsed.message).toContain("Phiên đăng nhập")
+    })
+
+    it("does not claim a result when the server never answered", () => {
+      const parsed = parseCancelError({ isAxiosError: true, message: "Network Error" })
+      expect(parsed.code).toBe("network_error")
+      expect(parsed.message).toContain("chưa rõ")
     })
 
     it("handles unexpected network error gracefully", () => {

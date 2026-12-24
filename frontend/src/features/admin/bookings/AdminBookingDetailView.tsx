@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Shield,
   ShieldAlert,
+  TimerOff,
   User,
   XCircle,
 } from "lucide-react"
@@ -49,6 +50,8 @@ export function AdminBookingDetailView({
   const { rangeText, slotCount, totalMinutes } = formatAdminSlotRange(booking.slots)
   const isConfirmed = booking.status === "CONFIRMED"
   const isCancelled = booking.status === "CANCELLED"
+  const isPendingPayment = booking.status === "PENDING_PAYMENT"
+  const isExpired = booking.status === "EXPIRED"
 
   const sortedSlots = [...(booking.slots ?? [])].sort(
     (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
@@ -90,6 +93,18 @@ export function AdminBookingDetailView({
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800 border border-emerald-200">
                 <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
                 ĐÃ XÁC NHẬN (CONFIRMED)
+              </span>
+            )}
+            {isPendingPayment && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-black text-amber-800 border border-amber-200">
+                <Clock className="h-3.5 w-3.5 text-amber-600" />
+                CHỜ THANH TOÁN (PENDING_PAYMENT)
+              </span>
+            )}
+            {isExpired && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-xs font-black text-gray-700 border border-gray-200">
+                <TimerOff className="h-3.5 w-3.5 text-gray-500" />
+                HẾT HẠN (EXPIRED)
               </span>
             )}
             {isCancelled && (

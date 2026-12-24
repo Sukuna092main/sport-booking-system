@@ -19,7 +19,7 @@ import {
 import { useAuth } from "@/features/auth/useAuth"
 import { useMyBooking, useCancelMyBooking } from "@/features/bookings/useBookings"
 import { useCourtById, useSportTypes } from "@/features/courts/useCourts"
-import { fmtTime, formatReferencePrice } from "@/features/bookings/consecutiveSlots"
+import { PAYMENT_HOLD_MINUTES, fmtTime, formatReferencePrice } from "@/features/bookings/consecutiveSlots"
 import {
   checkBookingCancellationEligibility,
   formatBookingDateDisplay,
@@ -46,7 +46,7 @@ export function BookingDetailPage() {
   const [isStartingPayment, setIsStartingPayment] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
-  const { data: booking, isLoading, error } = useMyBooking(bookingId ?? "")
+  const { data: booking, isLoading, error, refetch } = useMyBooking(bookingId ?? "")
   const { data: court } = useCourtById(booking?.courtId ?? "")
   const { data: sportTypes } = useSportTypes()
   const cancelMutation = useCancelMyBooking()
@@ -84,6 +84,10 @@ export function BookingDetailPage() {
   const isOwner =
     !booking?.customerId || !user?.id || booking.customerId === user.id
 
+  // Server/network failures are not "not found": let the customer retry.
+  const isLoadFailure =
+    !!error && !(error instanceof AxiosError && [400, 403, 404].includes(error.response?.status ?? 0))
+
   if (error || !booking || !isOwner) {
     return (
       <section className="py-8 max-w-4xl mx-auto">
@@ -98,10 +102,23 @@ export function BookingDetailPage() {
 
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center shadow-xs">
           <AlertTriangle className="mx-auto h-10 w-10 text-rose-500 mb-3" />
-          <h2 className="text-base font-bold text-rose-900">Không tìm thấy thông tin đặt sân</h2>
+          <h2 className="text-base font-bold text-rose-900">
+            {isLoadFailure ? "Không thể tải thông tin đặt sân" : "Không tìm thấy thông tin đặt sân"}
+          </h2>
           <p className="mt-1 text-xs text-rose-700 max-w-md mx-auto">
-            Booking không tồn tại hoặc bạn không có quyền truy cập vào thông tin này (404 Not Found).
+            {isLoadFailure
+              ? "Đã có lỗi xảy ra khi kết nối máy chủ. Vui lòng thử lại."
+              : "Booking không tồn tại hoặc bạn không có quyền truy cập vào thông tin này (404 Not Found)."}
           </p>
+          {isLoadFailure && (
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-5 mr-2 inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-5 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors"
+            >
+              Thử lại
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navigate("/bookings")}
@@ -362,7 +379,7 @@ export function BookingDetailPage() {
           <div className="bg-gray-50 border-b border-gray-200 p-4 text-xs text-gray-600 flex items-center gap-2">
             <Info className="h-4 w-4 text-gray-400 shrink-0" />
             <span>
-              Đơn đặt này đã hết thời gian giữ chỗ (10 phút) mà chưa hoàn tất thanh toán. Khung giờ này đã được giải phóng trên hệ thống.
+              Đơn đặt này đã hết thời gian giữ chỗ ({PAYMENT_HOLD_MINUTES} phút) mà chưa hoàn tất thanh toán. Khung giờ này đã được giải phóng trên hệ thống.
             </span>
           </div>
         )}
@@ -512,9 +529,9 @@ export function BookingDetailPage() {
             </div>
           )}
 
-          {!isConfirmed && (
+          {(isCancelled || isExpired) && (
             <span className="text-xs font-medium text-gray-500 bg-gray-100 px-3 py-1.5 rounded-lg">
-              Booking này đã bị hủy.
+              {isCancelled ? "Booking này đã bị hủy." : "Booking này đã hết hạn giữ chỗ."}
             </span>
           )}
         </div>
