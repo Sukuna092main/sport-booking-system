@@ -20,7 +20,7 @@ export interface AdminBookingItem {
   customerId: string // UUID of the user who booked
   courtId: string    // UUID of the court
   bookingDate: string // YYYY-MM-DD local date
-  status: BookingStatus // "CONFIRMED" | "CANCELLED"
+  status: BookingStatus
   slots: AdminBookingSlotItem[]
   createdAt: string // UTC ISO timestamp
   cancelledAt?: string | null // UTC ISO timestamp

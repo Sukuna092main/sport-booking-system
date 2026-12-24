@@ -41,7 +41,7 @@ export function BookingsPage() {
   const [now] = useState(() => Date.now())
 
   // API Queries
-  const { data, isLoading, isError, error, refetch } = useMyBookings(
+  const { data, isLoading, isError, refetch } = useMyBookings(
     statusFilter === "ALL" ? undefined : { status: statusFilter }
   )
   const { data: courtsData } = useCourts({ pageSize: 100 })
@@ -198,7 +198,7 @@ export function BookingsPage() {
             <AlertTriangle className="mx-auto h-10 w-10 text-rose-500 mb-3" />
             <h3 className="text-base font-bold text-rose-900">Không thể tải danh sách booking</h3>
             <p className="mt-1 text-xs text-rose-700 max-w-sm mx-auto">
-              {error instanceof Error ? error.message : "Đã có lỗi xảy ra khi kết nối máy chủ. Vui lòng thử lại."}
+              Đã có lỗi xảy ra khi kết nối máy chủ. Vui lòng thử lại.
             </p>
             <button
               type="button"

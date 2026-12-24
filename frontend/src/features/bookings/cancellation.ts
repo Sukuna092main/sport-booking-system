@@ -4,6 +4,7 @@ export type CancellationEligibilityCode =
   | "OK"
   | "NOT_OWNER"
   | "ALREADY_CANCELLED"
+  | "EXPIRED"
   | "PAST_START_TIME"
   | "NO_SLOTS"
 
@@ -16,7 +17,7 @@ export interface CancellationEligibilityResult {
 /**
  * Check if a booking is eligible for cancellation per SRS BR-14 & OpenAPI contract:
  * 1. User ownership: booking.customerId must match userId (if both are present).
- * 2. Status: booking.status must be "CONFIRMED".
+ * 2. Status: booking.status must be "CONFIRMED" or "PENDING_PAYMENT".
  * 3. Slots: must have at least 1 slot.
  * 4. Timing: current timestamp must be strictly before the start time of the first slot.
  */
@@ -43,6 +44,14 @@ export function checkBookingCancellationEligibility(
       canCancel: false,
       code: "ALREADY_CANCELLED",
       message: "Booking này đã bị hủy trước đó.",
+    }
+  }
+
+  if (booking.status === "EXPIRED") {
+    return {
+      canCancel: false,
+      code: "EXPIRED",
+      message: "Booking này đã hết hạn giữ chỗ nên không cần hủy.",
     }
   }
 
@@ -87,6 +96,7 @@ export function parseCancelError(err: unknown): { code: string; message: string 
   }
 
   const axiosErr = err as {
+    isAxiosError?: boolean
     response?: {
       status?: number
       data?: {
@@ -98,6 +108,14 @@ export function parseCancelError(err: unknown): { code: string; message: string 
       }
     }
     message?: string
+  }
+
+  // No response: the request may or may not have reached the server
+  if (axiosErr.isAxiosError && !axiosErr.response) {
+    return {
+      code: "network_error",
+      message: "Không kết nối được máy chủ nên chưa rõ booking đã hủy hay chưa. Vui lòng tải lại trang để kiểm tra.",
+    }
   }
 
   const status = axiosErr.response?.status

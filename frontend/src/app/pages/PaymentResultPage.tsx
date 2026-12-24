@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { paymentsApi } from "@/lib/api/payments"
 import { bookingsApi } from "@/lib/api/bookings"
+import { PAYMENT_HOLD_MINUTES } from "@/features/bookings/consecutiveSlots"
 import type { BookingItem } from "@/features/bookings/types"
 import type { PaymentStatus } from "@/types/payment.types"
 
@@ -113,7 +114,7 @@ export function PaymentResultPage() {
             Thanh toán không thành công
           </h1>
           <p className="mt-2 text-xs text-gray-500 leading-relaxed max-w-sm mx-auto">
-            Giao dịch thanh toán đặt cọc đã bị hủy hoặc không thành công từ cổng thanh toán. Khung giờ sân của bạn sẽ được giữ tối đa trong 10 phút.
+            Giao dịch thanh toán đặt cọc đã bị hủy hoặc không thành công từ cổng thanh toán. Khung giờ sân của bạn được giữ tối đa {PAYMENT_HOLD_MINUTES} phút kể từ lúc đặt.
           </p>
 
           {ref && (

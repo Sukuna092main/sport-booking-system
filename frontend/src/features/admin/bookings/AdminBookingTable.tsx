@@ -11,6 +11,7 @@ import {
   Eye,
   Inbox,
   Loader2,
+  TimerOff,
   User,
   XCircle,
 } from "lucide-react"
@@ -112,6 +113,8 @@ export function AdminBookingTable({
 
               const isConfirmed = booking.status === "CONFIRMED"
               const isCancelled = booking.status === "CANCELLED"
+              const isPendingPayment = booking.status === "PENDING_PAYMENT"
+              const isExpired = booking.status === "EXPIRED"
 
               return (
                 <tr
@@ -210,6 +213,18 @@ export function AdminBookingTable({
                       <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-800 border border-emerald-200">
                         <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
                         <span>ĐÃ XÁC NHẬN</span>
+                      </div>
+                    )}
+                    {isPendingPayment && (
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-black text-amber-800 border border-amber-200">
+                        <Clock className="h-3.5 w-3.5 text-amber-600" />
+                        <span>CHỜ THANH TOÁN</span>
+                      </div>
+                    )}
+                    {isExpired && (
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-black text-gray-700 border border-gray-200">
+                        <TimerOff className="h-3.5 w-3.5 text-gray-500" />
+                        <span>HẾT HẠN</span>
                       </div>
                     )}
                     {isCancelled && (

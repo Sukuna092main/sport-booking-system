@@ -3,6 +3,7 @@ import type { AdminBookingItem, AdminBookingSlotItem } from "@/types/adminBookin
 export type AdminBookingCancelEligibilityCode =
   | "OK"
   | "ALREADY_CANCELLED"
+  | "EXPIRED"
   | "PAST_START_TIME"
   | "NO_SLOTS"
 
@@ -15,7 +16,7 @@ export interface AdminBookingCancelEligibilityResult {
 /**
  * Check if a booking is eligible for admin cancellation
  * per SRS FR-17, BR-14 & OpenAPI 0.5.0 contract:
- * - Status must be "CONFIRMED"
+ * - Status must be "CONFIRMED" or "PENDING_PAYMENT"
  * - Must have at least 1 slot
  * - Current timestamp must be strictly before the start time of the first slot (startsAt > now)
  */
@@ -31,6 +32,14 @@ export function checkAdminBookingCancelEligibility(
       canCancel: false,
       code: "ALREADY_CANCELLED",
       message: "Booking này đã được hủy trước đó.",
+    }
+  }
+
+  if (booking.status === "EXPIRED") {
+    return {
+      canCancel: false,
+      code: "EXPIRED",
+      message: "Booking này đã hết hạn giữ chỗ nên không cần hủy.",
     }
   }
 

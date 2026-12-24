@@ -21,18 +21,21 @@ import type {
   BookingReviewHandoffData,
 } from "@/features/bookings/types"
 import {
+  calculateDepositVnd,
   formatReferencePrice,
   validateBookingReview,
 } from "@/features/bookings/consecutiveSlots"
 import { useCourtById } from "@/features/courts/useCourts"
 import { bookingsApi, generateIdempotencyKey } from "@/lib/api/bookings"
-import { saveMockBooking } from "@/features/bookings/useBookings"
+import { bookingsQueryKeys } from "@/features/bookings/useBookings"
 import { paymentsApi } from "@/lib/api/payments"
+import { useQueryClient } from "@tanstack/react-query"
 import { AxiosError } from "axios"
 import type { ApiErrorResponse } from "@/types/auth.types"
 
 export function BookingReviewPage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   // 1. Nhận dữ liệu Court/Date/Selected Slots từ Availability UI qua sessionStorage
   const reviewData: BookingReviewHandoffData | null = (() => {
@@ -127,7 +130,7 @@ export function BookingReviewPage() {
   // Real pricing calculations
   const pricePerSlot = courtPricing?.pricePerSlotVnd || 0
   const totalCalculatedVnd = pricePerSlot > 0 ? pricePerSlot * slotCount : 0
-  const depositCalculatedVnd = totalCalculatedVnd > 0 ? Math.floor((totalCalculatedVnd * 3000) / 10000) : 0
+  const depositCalculatedVnd = calculateDepositVnd(totalCalculatedVnd)
   const remainingCalculatedVnd = totalCalculatedVnd - depositCalculatedVnd
 
   // Hiển thị giá tham chiếu và tổng số slot
@@ -155,7 +158,8 @@ export function BookingReviewPage() {
         idempotencyKey
       )
       const createdBooking = response.data
-      saveMockBooking(createdBooking)
+      queryClient.invalidateQueries({ queryKey: bookingsQueryKeys.all })
+      queryClient.invalidateQueries({ queryKey: ["courts", "availability"] })
       sessionStorage.removeItem("pending_booking_review")
       sessionStorage.removeItem("pending_booking_payload")
 
@@ -198,6 +202,8 @@ export function BookingReviewPage() {
 
         // 409 Conflict
         if (status === 409) {
+          // Drop the cached schedule so going back shows the slots as they are now
+          queryClient.removeQueries({ queryKey: ["courts", "availability"] })
           setSubmitResult({
             status: "conflict",
             errorEnvelope: {
