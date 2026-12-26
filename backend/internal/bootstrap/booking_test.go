@@ -359,6 +359,40 @@ func TestBookingDifferentUsersRaceForSameSlot(t *testing.T) {
 	}
 }
 
+func TestTenCustomersRaceForConsecutiveSlots(t *testing.T) {
+	r, db := testServer(t)
+	testdb.SeedCourts(t, db)
+	ids := slotIDs(t, db, fixtureCourt, 6, 8, 9)
+	body := bookingBody(t, fixtureCourt, "2026-10-10", ids)
+	var bodies, tokens, keys []string
+	for i := 0; i < 10; i++ {
+		_, token := registerLogin(t, r, fmt.Sprintf("two-slots-%d@example.test", i))
+		bodies = append(bodies, body)
+		tokens = append(tokens, token)
+		keys = append(keys, fmt.Sprintf("two-slots-%d", i))
+	}
+	winner := ""
+	for _, v := range concurrentBookings(t, r, bodies, tokens, keys) {
+		switch {
+		case v.HTTPStatus == 201 && v.Data.ID != "" && winner == "":
+			winner = v.Data.ID
+		case v.HTTPStatus == 409 && v.Error.Code == "slot_unavailable":
+		default:
+			t.Fatalf("unexpected booking response: %d %s", v.HTTPStatus, v.Error.Code)
+		}
+	}
+	if winner == "" {
+		t.Fatal("no booking succeeded")
+	}
+	var held, byWinner int
+	err := db.QueryRow(`SELECT count(*), count(*) FILTER (WHERE booking_id=$1)
+		FROM booking_slots WHERE booking_date='2026-10-10' AND time_slot_id IN ($2,$3)
+		AND released_at IS NULL`, winner, ids[0], ids[1]).Scan(&held, &byWinner)
+	if err != nil || held != 2 || byWinner != 2 {
+		t.Fatalf("held=%d by winner=%d err=%v", held, byWinner, err)
+	}
+}
+
 func TestBookingConcurrentActiveLimitAcrossCourts(t *testing.T) {
 	r, db := testServer(t)
 	testdb.SeedCourts(t, db)

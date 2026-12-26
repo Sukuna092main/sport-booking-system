@@ -1,31 +1,8 @@
 import type { AvailabilitySlot } from "@/types/court.types"
-import type { CreateBookingPayload, SlotStatus } from "./types"
+import type { CreateBookingPayload } from "./types"
+import { getSlotStatus } from "@/features/availability/presentation"
 
-/**
- * Determine slot status for display:
- * - "past"       : startsAt <= now
- * - "booked"     : explicit status === "booked"
- * - "blackout"   : explicit status === "blackout"
- * - "unavailable": available === false and not past
- * - "available"  : available === true and not past
- */
-export function getSlotStatus(slot: AvailabilitySlot, now = new Date()): SlotStatus {
-  const starts = new Date(slot.startsAt)
-  if (starts.getTime() <= now.getTime()) {
-    return "past"
-  }
-
-  // If slot provides explicit status (e.g. from mock / extended API)
-  if (slot.status) {
-    return slot.status
-  }
-
-  if (!slot.available) {
-    return "unavailable"
-  }
-
-  return "available"
-}
+export { getSlotStatus }
 
 /** Check if slot can be selected by user */
 export function isSelectable(slot: AvailabilitySlot, now = new Date()): boolean {

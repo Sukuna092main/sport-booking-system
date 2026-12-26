@@ -18,7 +18,8 @@ type Snapshot struct {
 	DurationMinutes int
 	Hours           []court.OperatingHours
 	Templates       []timeslot.Template
-	Blocked         []Interval
+	Blackouts       []Interval
+	Bookings        []Interval
 }
 type Repository interface {
 	Read(context.Context, string, int, time.Time, time.Time) (Snapshot, error)
@@ -89,9 +90,9 @@ func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string, weekday int, from,
 	}
 	rows.Close()
 	// Compare real timestamp snapshots, including bookings made against old templates.
-	rows, err = tx.QueryContext(ctx, `SELECT starts_at,ends_at FROM court_blackouts WHERE court_id=$1 AND is_active AND starts_at<$3 AND ends_at>$2
+	rows, err = tx.QueryContext(ctx, `SELECT starts_at,ends_at,true AS is_blackout FROM court_blackouts WHERE court_id=$1 AND is_active AND starts_at<$3 AND ends_at>$2
 	    UNION ALL
-	    SELECT bs.starts_at,bs.ends_at FROM booking_slots bs JOIN bookings b ON b.id=bs.booking_id
+	    SELECT bs.starts_at,bs.ends_at,false FROM booking_slots bs JOIN bookings b ON b.id=bs.booking_id
 	    WHERE bs.court_id=$1 AND b.status IN ('CONFIRMED','PENDING_PAYMENT')
 	      AND bs.released_at IS NULL AND bs.starts_at<$3 AND bs.ends_at>$2`, id, from, to)
 	if err != nil {
@@ -99,11 +100,16 @@ func ReadSnapshot(ctx context.Context, tx *sql.Tx, id string, weekday int, from,
 	}
 	for rows.Next() {
 		var interval Interval
-		if err = rows.Scan(&interval.Start, &interval.End); err != nil {
+		var blackout bool
+		if err = rows.Scan(&interval.Start, &interval.End, &blackout); err != nil {
 			rows.Close()
 			return Snapshot{}, err
 		}
-		result.Blocked = append(result.Blocked, interval)
+		if blackout {
+			result.Blackouts = append(result.Blackouts, interval)
+		} else {
+			result.Bookings = append(result.Bookings, interval)
+		}
 	}
 	if err = rows.Err(); err != nil {
 		rows.Close()

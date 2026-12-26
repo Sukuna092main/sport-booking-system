@@ -33,10 +33,13 @@ export function formatSlotTime(timestamp: string, timeZone: string) {
   })
 }
 
-export function getSlotStatus(slot: AvailabilitySlot, now: Date) {
-  if (new Date(slot.startsAt) <= now) return "past"
-  // The API exposes only a boolean; never invent a booked/blackout reason.
-  return slot.available ? "available" : "unavailable"
+export function getSlotStatus(slot: AvailabilitySlot, now = new Date()) {
+  // Respect the server clock and also expire cached slots when their start passes.
+  if (slot.status === "past" || new Date(slot.startsAt) <= now) return "past"
+  if (slot.status === "booked" || slot.status === "blackout") return slot.status
+  // A legacy server may return only the boolean. Never guess why a slot is blocked.
+  if (slot.available && (slot.status === undefined || slot.status === "available")) return "available"
+  return "unavailable"
 }
 
 export function selectedAvailableSlot(

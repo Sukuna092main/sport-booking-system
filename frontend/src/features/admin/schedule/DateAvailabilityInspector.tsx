@@ -52,15 +52,15 @@ export function DateAvailabilityInspector({
   // Count available vs unavailable
   const stats = useMemo(() => {
     let available = 0
-    let booked = 0
+    let blocked = 0
     let past = 0
     for (const s of slots) {
       const status = getSlotStatus(s, now)
       if (status === "available") available++
       else if (status === "past") past++
-      else booked++
+      else blocked++
     }
-    return { total: slots.length, available, booked, past }
+    return { total: slots.length, available, blocked, past }
   }, [slots, now])
 
   return (
@@ -172,7 +172,7 @@ export function DateAvailabilityInspector({
         <span className="text-gray-300">|</span>
         <div className="flex items-center gap-1.5 text-rose-700">
           <XCircle className="h-3.5 w-3.5" />
-          <span>Đã đặt / Đóng: <strong>{stats.booked}</strong></span>
+          <span>Không khả dụng: <strong>{stats.blocked}</strong></span>
         </div>
         {stats.past > 0 && (
           <>
@@ -262,7 +262,7 @@ export function DateAvailabilityInspector({
                       ) : (
                         <>
                           <XCircle className="h-2.5 w-2.5" />
-                          <span>Đã đặt / Đóng</span>
+                          <span>{status === "blackout" ? "Bảo trì" : status === "booked" ? "Đã đặt" : "Không khả dụng"}</span>
                         </>
                       )}
                     </span>

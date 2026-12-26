@@ -1300,12 +1300,16 @@ components:
               type: array
               items:
                 type: object
-                required: [id, startsAt, endsAt, available]
+                required: [id, startsAt, endsAt, available, status]
                 properties:
                   id: { type: string, format: uuid, description: ID mẫu time_slots tuần. }
                   startsAt: { type: string, format: date-time, description: UTC. }
                   endsAt: { type: string, format: date-time, description: UTC. }
                   available: { type: boolean }
+                  status:
+                    type: string
+                    enum: [available, past, blackout, booked]
+                    description: Chỉ available được chọn. Ưu tiên giờ đã bắt đầu, rồi bảo trì, rồi đơn đã đặt hoặc đang giữ chỗ chờ cọc.
     BookingStatus:
       type: string
       enum: [PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED]

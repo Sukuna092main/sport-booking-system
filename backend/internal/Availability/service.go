@@ -17,6 +17,7 @@ type Slot struct {
 	StartsAt  time.Time `json:"startsAt"`
 	EndsAt    time.Time `json:"endsAt"`
 	Available bool      `json:"available"`
+	Status    string    `json:"status"`
 }
 type Result struct {
 	CourtID  string `json:"courtId"`
@@ -103,7 +104,8 @@ func DatedSlots(snapshot Snapshot, day time.Time, location *time.Location, now t
 			continue
 		}
 		interval := Interval{Start: start, End: end}
-		slots = append(slots, Slot{ID: template.ID, StartsAt: start, EndsAt: end, Available: CanReadAsAvailable(interval, now, snapshot.Blocked)})
+		status := slotStatus(interval, now, snapshot.Blackouts, snapshot.Bookings)
+		slots = append(slots, Slot{ID: template.ID, StartsAt: start, EndsAt: end, Available: status == "available", Status: status})
 	}
 	sort.Slice(slots, func(i, j int) bool {
 		a, b := slots[i], slots[j]
