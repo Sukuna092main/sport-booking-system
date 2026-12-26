@@ -215,6 +215,21 @@ func TestBackendIntegrationLifecycle(t *testing.T) {
 	}
 
 	pending := mustBooking(t, r, "POST", "/api/v1/bookings", bookingBody(t, fixtureCourt, "2026-10-10", slots[1:]), access, "unpaid-lifecycle", 201)
+	checkHold := func(status string, available bool) {
+		t.Helper()
+		_, data := call("GET", "/courts/"+fixtureCourt+"/availability?date=2026-10-10", "", "", nil, 200)
+		for _, raw := range data["slots"].([]any) {
+			slot := raw.(map[string]any)
+			if slot["id"] == slots[1] {
+				if slot["status"] != status || slot["available"] != available {
+					t.Fatalf("unexpected hold availability: %v", slot)
+				}
+				return
+			}
+		}
+		t.Fatal("missing held slot")
+	}
+	checkHold("booked", false)
 	late, _, err := repo.StartAttempt(context.Background(), pending.CustomerID, pending.ID, "stripe", "test_order_late")
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +238,9 @@ func TestBackendIntegrationLifecycle(t *testing.T) {
 	if count, err := repo.ExpireHolds(context.Background(), 100); err != nil || count != 1 {
 		t.Fatalf("expiry count=%d err=%v", count, err)
 	}
+	checkHold("available", true)
 	webhook(late.ProviderOrderRef, late.AmountVND, "evt_late", "cs_late")
+	checkHold("available", true)
 
 	_, access = login("changedPassword123")
 	expired := mustBooking(t, r, "GET", "/api/v1/bookings/"+pending.ID, "", access, "", 200)

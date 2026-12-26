@@ -85,15 +85,20 @@ function SlotItem({
     )
   }
 
-  if (status === "unavailable") {
+  if (status !== "available") {
+    const blocked = {
+      booked: { label: "Booked", colors: "border-rose-200 bg-rose-50 text-rose-800" },
+      blackout: { label: "Blackout", colors: "border-purple-200 bg-purple-50 text-purple-800" },
+      unavailable: { label: "Unavailable", colors: "border-amber-200 bg-amber-50 text-amber-800" },
+    }[status]
     return (
-      <div className="flex items-center justify-between rounded-xl border border-rose-100 bg-[#FEF2F2] px-4 py-3.5 cursor-not-allowed select-none transition-all">
-        <div className="flex items-center gap-2.5 text-sm text-rose-500">
-          <Clock className="h-3.5 w-3.5 text-rose-400" />
+      <div className={`flex items-center justify-between rounded-xl border px-4 py-3.5 cursor-not-allowed select-none ${blocked.colors}`}>
+        <div className="flex items-center gap-2.5 text-sm">
+          <Clock className="h-3.5 w-3.5" />
           <span className="font-medium">{timeRange}</span>
         </div>
-        <span className="flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-400">
-          <span>-</span> UNAVAILABLE
+        <span className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+          {blocked.label}
         </span>
       </div>
     )

@@ -36,6 +36,16 @@ describe("Availability presentation follows the venue calendar", () => {
     expect(getSlotStatus(slot, new Date(slot.startsAt))).toBe("past")
     expect(getSlotStatus(slot, now)).toBe("available")
   })
+  it.each(["blackout", "booked", "past"] as const)("shows %s and removes the slot from selection", (status) => {
+    const blocked = { ...slot, status, available: false }
+    expect(getSlotStatus(blocked, now)).toBe(status)
+    expect(selectedAvailableSlots({ ...data, slots: [blocked] }, data.courtId, data.date, [slot.id], now)).toEqual([])
+    expect(getSlotStatus(blocked, new Date(slot.startsAt))).toBe("past")
+  })
+  it("fails closed for contradictory availability data", () => {
+    expect(getSlotStatus({ ...slot, status: "available", available: false }, now)).toBe("unavailable")
+    expect(getSlotStatus({ ...slot, status: "blackout", available: true }, now)).toBe("blackout")
+  })
 })
 
 describe("Single-slot selection uses the latest response", () => {
