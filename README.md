@@ -357,7 +357,7 @@ Dự án được phân phối theo các điều khoản của **[Giấy phép M
 | **Bảo Hưng Võ Nguyễn** | **DevOps / QA & QC Lead** | Thiết lập hạ tầng CI/CD GitHub Actions, giám sát triển khai đám mây (Render, Vercel, Neon), quản lý quy trình QA và trực tiếp thực thi kiểm thử QC (Automated, Concurrency, Load/Latency NFR-07, UAT). |
 
 ### Giảng viên Hướng dẫn & Tài liệu Căn cứ
-* **Giảng viên hướng dẫn:** ThS. **Nguyễn Quỳnh Chi** — Khoa Công nghệ Thông tin, Học viện Công nghệ Bưu chính Viễn thông.
+* **Giảng viên hướng dẫn:** ThS. **Lý Tuấn Anh** — Khoa Công nghệ Thông tin 2, Học viện Công nghệ Bưu chính Viễn thông.
 * **Tài liệu tham khảo chuyên môn:** Giáo trình *Quản lý Dự án Phần mềm* (Học viện Công nghệ Bưu chính Viễn thông, 2014).
 
 ---
