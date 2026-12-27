@@ -1,0 +1,616 @@
+{
+  "info": {
+    "name": "Sport Booking | NFR-08 | Slot status, cancellation and expiry",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run once as a collection against TestPostmanAvailability only. See postman/NFR08.md. Fixture clock starts 2026-10-09 07:30 (Asia/Ho_Chi_Minh). The two /__test calls advance the test clock and invoke the hold expiry job."
+  },
+  "variable": [
+    {
+      "key": "nfrOrigin",
+      "value": ""
+    },
+    {
+      "key": "nfrCourt",
+      "value": "20000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const origin = pm.variables.get('nfrOrigin');",
+          "if (!/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(origin)) {",
+          "    throw new Error('Only the loopback server from TestPostmanAvailability is supported');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 | Friday | past, blackout, confirmed and free",
+      "request": {
+        "method": "GET",
+        "url": "{{nfrOrigin}}/api/v1/courts/{{nfrCourt}}/availability?date=2026-10-09",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "const scheduleData = result.data;",
+              "pm.test('Correct court, local day and timezone', () => {",
+              "    pm.expect(scheduleData.courtId).to.eql(pm.variables.get('nfrCourt'));",
+              "    pm.expect(scheduleData.date).to.eql('2026-10-09');",
+              "    pm.expect(scheduleData.timeZone).to.eql('Asia/Ho_Chi_Minh');",
+              "});",
+              "const expected = ['past', 'blackout', 'booked', 'booked', 'booked', 'available'];",
+              "pm.test('Six active slots in operating hours', () => pm.expect(scheduleData.slots).to.have.lengthOf(6));",
+              "expected.forEach((status, i) => {",
+              "    pm.test((i + 7) + ':00 local is ' + status + ' with matching available flag', () => {",
+              "        const slot = scheduleData.slots[i];",
+              "        pm.expect(Date.parse(slot.startsAt)).to.eql(Date.UTC(2026, 9, 9, i));",
+              "        pm.expect(Date.parse(slot.endsAt)).to.eql(Date.UTC(2026, 9, 9, i + 1));",
+              "        pm.expect(slot.status).to.eql(status);",
+              "        pm.expect(slot.available).to.eql(status === 'available');",
+              "        pm.expect(slot).to.have.all.keys('id', 'startsAt', 'endsAt', 'status', 'available');",
+              "    });",
+              "});",
+              "pm.variables.set('blackoutSlot', scheduleData.slots[1].id);",
+              "pm.variables.set('confirmedSlot', scheduleData.slots[2].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 | Register local customer",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/api/v1/auth/register",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"nfr08@example.test\",\n  \"password\": \"{{nfrTestPassword}}\",\n  \"fullName\": \"Local QA\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('nfrTestPassword', 'Qa7!' + pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const result = pm.response.json();",
+              "pm.test('Customer created', () => pm.expect(result.data.id).to.be.a('string').and.not.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 | Login",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/api/v1/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"nfr08@example.test\",\n  \"password\": \"{{nfrTestPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "pm.test('Customer authenticated', () => pm.expect(!!result.data.accessToken).to.be.true);",
+              "pm.variables.set('nfrToken', result.data.accessToken);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 | Reject blackoutSlot",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/api/v1/bookings",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{nfrToken}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "nfr08-04"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"courtId\": \"{{nfrCourt}}\",\n  \"bookingDate\": \"2026-10-09\",\n  \"timeSlotIds\": [\n    \"{{blackoutSlot}}\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "const result = pm.response.json();",
+              "pm.test('Cannot reserve an occupied slot', () => pm.expect(result.error.code).to.eql('slot_unavailable'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 | Reject confirmedSlot",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/api/v1/bookings",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{nfrToken}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "nfr08-05"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"courtId\": \"{{nfrCourt}}\",\n  \"bookingDate\": \"2026-10-09\",\n  \"timeSlotIds\": [\n    \"{{confirmedSlot}}\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "const result = pm.response.json();",
+              "pm.test('Cannot reserve an occupied slot', () => pm.expect(result.error.code).to.eql('slot_unavailable'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 | Saturday | choose consecutive slots",
+      "request": {
+        "method": "GET",
+        "url": "{{nfrOrigin}}/api/v1/courts/{{nfrCourt}}/availability?date=2026-10-10",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "const scheduleData = result.data;",
+              "pm.test('Saturday schedule for the requested court', () => {",
+              "    pm.expect(scheduleData.date).to.eql('2026-10-10');",
+              "    pm.expect(scheduleData.courtId).to.eql(pm.variables.get('nfrCourt'));",
+              "    pm.expect(scheduleData.slots).to.have.lengthOf(6);",
+              "});",
+              "pm.variables.set('firstSlot', scheduleData.slots[1].id);",
+              "pm.variables.set('secondSlot', scheduleData.slots[2].id);",
+              "['firstSlot', 'secondSlot'].forEach((key, i) => {",
+              "    pm.test((i + 8) + ':00 same slot is available and available=true', () => {",
+              "        const slot = scheduleData.slots.find(s => s.id === pm.variables.get(key));",
+              "        pm.expect(Date.parse(slot.startsAt)).to.eql(Date.UTC(2026, 9, 10, i + 1));",
+              "        pm.expect(slot.status).to.eql('available');",
+              "        pm.expect(slot.available).to.eql(true);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 | Create hold for cancelId",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/api/v1/bookings",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{nfrToken}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "nfr08-07"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"courtId\": \"{{nfrCourt}}\",\n  \"bookingDate\": \"2026-10-10\",\n  \"timeSlotIds\": [\n    \"{{firstSlot}}\",\n    \"{{secondSlot}}\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const result = pm.response.json();",
+              "const booking = result.data;",
+              "pm.test('Both requested slots held by a pending booking', () => {",
+              "    pm.expect(booking.status).to.eql('PENDING_PAYMENT');",
+              "    pm.expect(booking.slots.map(s => s.timeSlotId)).to.eql([pm.variables.get('firstSlot'), pm.variables.get('secondSlot')]);",
+              "});",
+              "pm.test('Hold expires after 35 minutes', () => {",
+              "    pm.expect(Date.parse(booking.holdExpiresAt)).to.eql(Date.UTC(2026, 9, 9, 1, 5));",
+              "});",
+              "pm.variables.set('cancelId', booking.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 | Pending deposit blocks both slots",
+      "request": {
+        "method": "GET",
+        "url": "{{nfrOrigin}}/api/v1/courts/{{nfrCourt}}/availability?date=2026-10-10",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "const scheduleData = result.data;",
+              "pm.test('Saturday schedule for the requested court', () => {",
+              "    pm.expect(scheduleData.date).to.eql('2026-10-10');",
+              "    pm.expect(scheduleData.courtId).to.eql(pm.variables.get('nfrCourt'));",
+              "    pm.expect(scheduleData.slots).to.have.lengthOf(6);",
+              "});",
+              "['firstSlot', 'secondSlot'].forEach((key, i) => {",
+              "    pm.test((i + 8) + ':00 same slot is booked and available=false', () => {",
+              "        const slot = scheduleData.slots.find(s => s.id === pm.variables.get(key));",
+              "        pm.expect(Date.parse(slot.startsAt)).to.eql(Date.UTC(2026, 9, 10, i + 1));",
+              "        pm.expect(slot.status).to.eql('booked');",
+              "        pm.expect(slot.available).to.eql(false);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 | Customer cancels pending booking",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/api/v1/bookings/{{cancelId}}/cancel",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{nfrToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "pm.test('Original booking cancelled', () => {",
+              "    pm.expect(result.data.id).to.eql(pm.variables.get('cancelId'));",
+              "    pm.expect(result.data.status).to.eql('CANCELLED');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 | Both slots released after cancellation",
+      "request": {
+        "method": "GET",
+        "url": "{{nfrOrigin}}/api/v1/courts/{{nfrCourt}}/availability?date=2026-10-10",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "const scheduleData = result.data;",
+              "pm.test('Saturday schedule for the requested court', () => {",
+              "    pm.expect(scheduleData.date).to.eql('2026-10-10');",
+              "    pm.expect(scheduleData.courtId).to.eql(pm.variables.get('nfrCourt'));",
+              "    pm.expect(scheduleData.slots).to.have.lengthOf(6);",
+              "});",
+              "['firstSlot', 'secondSlot'].forEach((key, i) => {",
+              "    pm.test((i + 8) + ':00 same slot is available and available=true', () => {",
+              "        const slot = scheduleData.slots.find(s => s.id === pm.variables.get(key));",
+              "        pm.expect(Date.parse(slot.startsAt)).to.eql(Date.UTC(2026, 9, 10, i + 1));",
+              "        pm.expect(slot.status).to.eql('available');",
+              "        pm.expect(slot.available).to.eql(true);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 | Create hold for expiryId",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/api/v1/bookings",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{nfrToken}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "nfr08-11"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"courtId\": \"{{nfrCourt}}\",\n  \"bookingDate\": \"2026-10-10\",\n  \"timeSlotIds\": [\n    \"{{firstSlot}}\",\n    \"{{secondSlot}}\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const result = pm.response.json();",
+              "const booking = result.data;",
+              "pm.test('Both requested slots held by a pending booking', () => {",
+              "    pm.expect(booking.status).to.eql('PENDING_PAYMENT');",
+              "    pm.expect(booking.slots.map(s => s.timeSlotId)).to.eql([pm.variables.get('firstSlot'), pm.variables.get('secondSlot')]);",
+              "});",
+              "pm.test('Hold expires after 35 minutes', () => {",
+              "    pm.expect(Date.parse(booking.holdExpiresAt)).to.eql(Date.UTC(2026, 9, 9, 1, 5));",
+              "});",
+              "pm.variables.set('expiryId', booking.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 | Fixture only | run expiry job at minute 34",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/__test/minute/34",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "pm.test('Expiry job processed 0 hold(s)', () => pm.expect(result.expired).to.eql(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 | Before deadline | still held",
+      "request": {
+        "method": "GET",
+        "url": "{{nfrOrigin}}/api/v1/courts/{{nfrCourt}}/availability?date=2026-10-10",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "const scheduleData = result.data;",
+              "pm.test('Saturday schedule for the requested court', () => {",
+              "    pm.expect(scheduleData.date).to.eql('2026-10-10');",
+              "    pm.expect(scheduleData.courtId).to.eql(pm.variables.get('nfrCourt'));",
+              "    pm.expect(scheduleData.slots).to.have.lengthOf(6);",
+              "});",
+              "['firstSlot', 'secondSlot'].forEach((key, i) => {",
+              "    pm.test((i + 8) + ':00 same slot is booked and available=false', () => {",
+              "        const slot = scheduleData.slots.find(s => s.id === pm.variables.get(key));",
+              "        pm.expect(Date.parse(slot.startsAt)).to.eql(Date.UTC(2026, 9, 10, i + 1));",
+              "        pm.expect(slot.status).to.eql('booked');",
+              "        pm.expect(slot.available).to.eql(false);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 | Fixture only | run expiry job at minute 35",
+      "request": {
+        "method": "POST",
+        "url": "{{nfrOrigin}}/__test/minute/35",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "pm.test('Expiry job processed 1 hold(s)', () => pm.expect(result.expired).to.eql(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 | Check the expired booking",
+      "request": {
+        "method": "GET",
+        "url": "{{nfrOrigin}}/api/v1/bookings/{{expiryId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{nfrToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "pm.test('Only the second booking expired at the deadline', () => {",
+              "    pm.expect(result.data.id).to.eql(pm.variables.get('expiryId'));",
+              "    pm.expect(result.data.id).not.to.eql(pm.variables.get('cancelId'));",
+              "    pm.expect(result.data.status).to.eql('EXPIRED');",
+              "    pm.expect(Date.parse(result.data.expiredAt)).to.eql(Date.UTC(2026, 9, 9, 1, 5));",
+              "    pm.expect(result.data).not.to.have.property('holdExpiresAt');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 | Both slots released at expiry",
+      "request": {
+        "method": "GET",
+        "url": "{{nfrOrigin}}/api/v1/courts/{{nfrCourt}}/availability?date=2026-10-10",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const result = pm.response.json();",
+              "const scheduleData = result.data;",
+              "pm.test('Saturday schedule for the requested court', () => {",
+              "    pm.expect(scheduleData.date).to.eql('2026-10-10');",
+              "    pm.expect(scheduleData.courtId).to.eql(pm.variables.get('nfrCourt'));",
+              "    pm.expect(scheduleData.slots).to.have.lengthOf(6);",
+              "});",
+              "['firstSlot', 'secondSlot'].forEach((key, i) => {",
+              "    pm.test((i + 8) + ':00 same slot is available and available=true', () => {",
+              "        const slot = scheduleData.slots.find(s => s.id === pm.variables.get(key));",
+              "        pm.expect(Date.parse(slot.startsAt)).to.eql(Date.UTC(2026, 9, 10, i + 1));",
+              "        pm.expect(slot.status).to.eql('available');",
+              "        pm.expect(slot.available).to.eql(true);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

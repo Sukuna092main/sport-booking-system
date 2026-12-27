@@ -1,31 +1,8 @@
 import type { AvailabilitySlot } from "@/types/court.types"
-import type { CreateBookingPayload, SlotStatus } from "./types"
+import type { CreateBookingPayload } from "./types"
+import { getSlotStatus } from "@/features/availability/presentation"
 
-/**
- * Determine slot status for display:
- * - "past"       : startsAt <= now
- * - "booked"     : explicit status === "booked"
- * - "blackout"   : explicit status === "blackout"
- * - "unavailable": available === false and not past
- * - "available"  : available === true and not past
- */
-export function getSlotStatus(slot: AvailabilitySlot, now = new Date()): SlotStatus {
-  const starts = new Date(slot.startsAt)
-  if (starts.getTime() <= now.getTime()) {
-    return "past"
-  }
-
-  // If slot provides explicit status (e.g. from mock / extended API)
-  if (slot.status) {
-    return slot.status
-  }
-
-  if (!slot.available) {
-    return "unavailable"
-  }
-
-  return "available"
-}
+export { getSlotStatus }
 
 /** Check if slot can be selected by user */
 export function isSelectable(slot: AvailabilitySlot, now = new Date()): boolean {
@@ -227,6 +204,17 @@ export function validateSlotSelection(
   return { isValid: true, error: null }
 }
 
+/** Latest bookable day, counted from today (backend: today + 30 inclusive). */
+export const MAX_ADVANCE_DAYS = 30
+
+/** Default time a slot is held while waiting for the deposit (backend PAYMENT_HOLD_TTL). */
+export const PAYMENT_HOLD_MINUTES = 35
+
+/** Online deposit: 30% of the total, rounded up to a whole VND like the backend. */
+export function calculateDepositVnd(totalVnd: number): number {
+  return totalVnd > 0 ? Math.ceil((totalVnd * 3000) / 10000) : 0
+}
+
 /**
  * Validate booking review data including date horizon and past slots
  */
@@ -243,7 +231,7 @@ export function validateBookingReview(
     return { isValid: false, error: "Ngày đặt sân không hợp lệ." }
   }
 
-  // Horizon check: max 30 days from today (today + 29 days)
+  // Horizon check: max 30 days from today (today + 30 days, same as the backend)
   const [y, m, d] = bookingDate.split("-").map(Number)
   const targetDate = new Date(y, m - 1, d)
   const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -254,7 +242,7 @@ export function validateBookingReview(
     return { isValid: false, error: "Không thể đặt sân cho ngày trong quá khứ." }
   }
 
-  if (diffDays >= 30) {
+  if (diffDays > MAX_ADVANCE_DAYS) {
     return {
       isValid: false,
       error: "Ngày đặt sân vượt quá phạm vi 30 ngày cho phép (BOOKING_HORIZON_EXCEEDED).",

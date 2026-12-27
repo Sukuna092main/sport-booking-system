@@ -22,9 +22,24 @@ func TestHalfOpenExclusionRules(t *testing.T) {
 		{"empty blocker", base, []Interval{{base.Add(90 * time.Minute), base.Add(90 * time.Minute)}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := CanReadAsAvailable(slot, tc.now, tc.blocks); got != tc.want {
+			if got := slotStatus(slot, tc.now, nil, tc.blocks); (got == "available") != tc.want {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+func TestSlotStatusPriority(t *testing.T) {
+	now := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
+	slot := Interval{now.Add(time.Hour), now.Add(2 * time.Hour)}
+	both := []Interval{slot}
+	if got := slotStatus(slot, slot.Start, both, both); got != "past" {
+		t.Fatal(got)
+	}
+	if got := slotStatus(slot, now, both, both); got != "blackout" {
+		t.Fatal(got)
+	}
+	if got := slotStatus(slot, now, nil, both); got != "booked" {
+		t.Fatal(got)
 	}
 }

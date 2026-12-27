@@ -12,16 +12,21 @@ func Overlaps(a, b Interval) bool {
 	return a.End.After(a.Start) && b.End.After(b.Start) && a.Start.Before(b.End) && b.Start.Before(a.End)
 }
 
-// CanReadAsAvailable is independent of user limits and booking selection rules.
-// The caller first validates court, weekday, hours and slot duration.
-func CanReadAsAvailable(slot Interval, now time.Time, blocked []Interval) bool {
+// Past takes precedence over maintenance, which takes precedence over a booking.
+// Both confirmed bookings and payment holds occupy the court.
+func slotStatus(slot Interval, now time.Time, blackouts, bookings []Interval) string {
 	if !slot.Start.After(now) || !slot.End.After(slot.Start) {
-		return false
+		return "past"
 	}
-	for _, interval := range blocked {
+	for _, interval := range blackouts {
 		if Overlaps(slot, interval) {
-			return false
+			return "blackout"
 		}
 	}
-	return true
+	for _, interval := range bookings {
+		if Overlaps(slot, interval) {
+			return "booked"
+		}
+	}
+	return "available"
 }

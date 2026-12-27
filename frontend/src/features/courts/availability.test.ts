@@ -1,54 +1,10 @@
-/**
- * Unit tests for Availability Display & Single-Slot Selection (S2)
- *
- * Checklist:
- * [x] Chon ngay — date options cover today + 29 days (30 days total)
- * [x] Hien thi available/unavailable — getSlotStatus returns correct status
- * [x] Khong chon past/blackout/booked — isSelectable() returns false for non-available
- * [x] Payload dung contract — BookingPayload structure matches CreateBookingRequest
- */
 import { describe, expect, it } from "vitest"
+import { buildDateOptions, getSlotStatus } from "@/features/availability/presentation"
+import { isSelectable } from "@/features/bookings/consecutiveSlots"
+import type { AvailabilitySlot as MockSlot } from "@/types/court.types"
 
-/* ── Helpers extracted from CourtAvailabilityPage (duplicated for testability) ── */
-
-type SlotStatus = "available" | "unavailable" | "past"
-
-interface MockSlot {
-  id: string
-  startsAt: string
-  endsAt: string
-  available: boolean
-}
-
-function getSlotStatus(slot: MockSlot): SlotStatus {
-  const now = new Date()
-  const starts = new Date(slot.startsAt)
-  if (starts <= now) return "past"
-  if (!slot.available) return "unavailable"
-  return "available"
-}
-
-function isSelectable(slot: MockSlot): boolean {
-  return getSlotStatus(slot) === "available"
-}
-
-function getDateString(offsetDays: number) {
-  const d = new Date()
-  d.setDate(d.getDate() + offsetDays)
-  return d.toISOString().split("T")[0]
-}
-
-function buildDateOptions() {
-  return Array.from({ length: 30 }, (_, i) => {
-    const dateStr = getDateString(i)
-    const [y, m, d] = dateStr.split("-").map(Number)
-    const date = new Date(y, m - 1, d)
-    const weekday = date.toLocaleDateString("vi-VN", { weekday: "short" })
-    const dayNum = date.getDate()
-    const monthAbbr = "T" + (date.getMonth() + 1)
-    return { value: dateStr, weekday, day: dayNum, month: monthAbbr }
-  })
-}
+const now = new Date("2026-10-15T08:00:00Z")
+const dates = buildDateOptions(now, "Asia/Ho_Chi_Minh")
 
 /* ── Helper to build slot ── */
 function makeSlot(overrides: Partial<MockSlot> = {}): MockSlot {
@@ -64,29 +20,20 @@ function makeSlot(overrides: Partial<MockSlot> = {}): MockSlot {
 /* ────────────────────────────────────────────── */
 
 describe("Checklist: Chon ngay (Date Selection)", () => {
-  it("builds exactly 30 date options starting from today", () => {
-    const options = buildDateOptions()
-    expect(options).toHaveLength(30)
+  it("includes all 31 calendar dates", () => {
+    expect(dates).toHaveLength(31)
   })
 
-  it("first date option is today (YYYY-MM-DD)", () => {
-    const options = buildDateOptions()
-    const today = new Date().toISOString().split("T")[0]
-    expect(options[0].value).toBe(today)
+  it("starts today", () => {
+    expect(dates[0].value).toBe("2026-10-15")
   })
 
-  it("last date option is 29 days from today", () => {
-    const options = buildDateOptions()
-    const last = options[29]
-    const d = new Date()
-    d.setDate(d.getDate() + 29)
-    const expected = d.toISOString().split("T")[0]
-    expect(last.value).toBe(expected)
+  it("includes day 30", () => {
+    expect(dates[30].value).toBe("2026-11-14")
   })
 
   it("each option has correct weekday, day, month abbreviation", () => {
-    const options = buildDateOptions()
-    const opt = options[0]
+    const opt = dates[0]
     expect(opt.weekday).toBeTruthy()
     expect(typeof opt.day).toBe("number")
     expect(opt.month).toMatch(/^T\d+$/)
@@ -101,18 +48,18 @@ describe("Checklist: Hien thi available/unavailable (Slot Status)", () => {
     expect(getSlotStatus(slot)).toBe("available")
   })
 
-  it("returns 'unavailable' for a future slot with available=false (booked)", () => {
+  it("keeps legacy unavailable slots unselectable", () => {
     const slot = makeSlot({ available: false })
     expect(getSlotStatus(slot)).toBe("unavailable")
   })
 
-  it("returns 'unavailable' for a future slot with available=false (blackout)", () => {
-    // Per API spec, blackout and booked both yield available=false
+  it("reports maintenance for an explicit blackout", () => {
     const slot = makeSlot({
       available: false,
+      status: "blackout",
       startsAt: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
     })
-    expect(getSlotStatus(slot)).toBe("unavailable")
+    expect(getSlotStatus(slot)).toBe("blackout")
   })
 
   it("returns 'past' for a slot whose startsAt is in the past", () => {
@@ -156,7 +103,7 @@ describe("Checklist: Khong chon past/blackout/booked (Selection Guard)", () => {
   })
 
   it("isSelectable returns false for a future booked slot (available=false)", () => {
-    const slot = makeSlot({ available: false })
+    const slot = makeSlot({ available: false, status: "booked" })
     expect(isSelectable(slot)).toBe(false)
   })
 
@@ -164,6 +111,7 @@ describe("Checklist: Khong chon past/blackout/booked (Selection Guard)", () => {
     // Blackout also sets available=false per API contract
     const slot = makeSlot({
       available: false,
+      status: "blackout",
       startsAt: new Date(Date.now() + 5 * 3600 * 1000).toISOString(),
     })
     expect(isSelectable(slot)).toBe(false)
@@ -176,7 +124,7 @@ describe("Checklist: Khong chon past/blackout/booked (Selection Guard)", () => {
       makeSlot({ id: "s3", startsAt: new Date(Date.now() - 3600 * 1000).toISOString(), available: true }),
       makeSlot({ id: "s4", startsAt: new Date(Date.now() - 3600 * 1000).toISOString(), available: false }),
     ]
-    const selectable = slots.filter(isSelectable)
+    const selectable = slots.filter((slot) => isSelectable(slot))
     expect(selectable).toHaveLength(1)
     expect(selectable[0].id).toBe("s1")
   })
@@ -244,4 +192,3 @@ describe("Checklist: Payload dung contract (CreateBookingRequest)", () => {
     expect(payload.timeSlotIds).toEqual(["slot-1", "slot-2", "slot-3"])
   })
 })
-

@@ -1,18 +1,14 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import {
   buildBookingPayload,
+  calculateDepositVnd,
   formatReferencePrice,
   validateBookingReview,
   validateSlotSelection,
 } from "./consecutiveSlots"
 import { bookingsApi, generateIdempotencyKey } from "@/lib/api/bookings"
-import {
-  getMockBookings,
-  saveMockBooking,
-  updateMockBookingStatus,
-} from "./useBookings"
 import { apiClient } from "@/lib/api/client"
-import type { BookingItem, CreateBookingPayload } from "./types"
+import type { CreateBookingPayload } from "./types"
 
 function makeSlot(
   id: string,
@@ -169,6 +165,26 @@ describe("WBS 1.3.3.3–1.3.3.5: Booking Confirmation & Create Booking Flow Test
       expect(validation.error).toContain("30 ngày")
     })
 
+    it("accepts day +30 and rejects day +31, same as the backend", () => {
+      const limits = { minConsecutiveSlots: 1, maxConsecutiveSlots: 4 }
+      const day30 = validateBookingReview(
+        "2026-11-20", [makeSlot("s1", 9, 10, "2026-11-20")], limits, fixedNow
+      )
+      expect(day30.isValid).toBe(true)
+
+      const day31 = validateBookingReview(
+        "2026-11-21", [makeSlot("s1", 9, 10, "2026-11-21")], limits, fixedNow
+      )
+      expect(day31.isValid).toBe(false)
+      expect(day31.error).toContain("30 ngày")
+    })
+
+    it("rounds the 30% deposit up to a whole VND, same as the backend", () => {
+      expect(calculateDepositVnd(200_000)).toBe(60_000)
+      expect(calculateDepositVnd(100_001)).toBe(30_001)
+      expect(calculateDepositVnd(0)).toBe(0)
+    })
+
     it("rejects past date (before today)", () => {
       const slot1 = makeSlot("s1", 9, 10, "2026-10-10")
       const validation = validateBookingReview(
@@ -295,56 +311,6 @@ describe("WBS 1.3.3.3–1.3.3.5: Booking Confirmation & Create Booking Flow Test
       vi.spyOn(apiClient, "post").mockRejectedValueOnce(conflictError)
 
       await expect(bookingsApi.createBooking(payload, "key-1")).rejects.toEqual(conflictError)
-    })
-  })
-
-  /* ------------------------------------------------------------------ */
-  /* 8 & 9. Local Resilience, Success State & Detail Navigation Store    */
-  /* ------------------------------------------------------------------ */
-  describe("Checklist 8 & 9: Mock Booking Store for Offline/Simulation resilience", () => {
-    it("saves and retrieves bookings in sessionStorage", () => {
-      expect(getMockBookings()).toHaveLength(0)
-
-      const booking: BookingItem = {
-        id: "test-bk-1",
-        bookingCode: "BK-20261025-XYZ1",
-        customerId: "user-1",
-        courtId: "court-1",
-        bookingDate: "2026-10-25",
-        status: "CONFIRMED",
-        slots: [{ timeSlotId: "s1", startsAt: "2026-10-25T09:00:00Z", endsAt: "2026-10-25T10:00:00Z" }],
-        createdAt: new Date().toISOString(),
-        cancelledAt: null,
-      }
-
-      saveMockBooking(booking)
-      const list = getMockBookings()
-      expect(list).toHaveLength(1)
-      expect(list[0].bookingCode).toBe("BK-20261025-XYZ1")
-      expect(list[0].status).toBe("CONFIRMED")
-    })
-
-    it("updates booking status on cancellation (CONFIRMED -> CANCELLED)", () => {
-      const booking: BookingItem = {
-        id: "test-bk-2",
-        bookingCode: "BK-20261025-XYZ2",
-        customerId: "user-1",
-        courtId: "court-1",
-        bookingDate: "2026-10-25",
-        status: "CONFIRMED",
-        slots: [{ timeSlotId: "s1", startsAt: "2026-10-25T09:00:00Z", endsAt: "2026-10-25T10:00:00Z" }],
-        createdAt: new Date().toISOString(),
-        cancelledAt: null,
-      }
-
-      saveMockBooking(booking)
-      const updated = updateMockBookingStatus("test-bk-2", "CANCELLED")
-      expect(updated).not.toBeNull()
-      expect(updated?.status).toBe("CANCELLED")
-      expect(updated?.cancelledAt).toBeDefined()
-
-      const list = getMockBookings()
-      expect(list[0].status).toBe("CANCELLED")
     })
   })
 

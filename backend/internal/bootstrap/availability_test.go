@@ -23,9 +23,10 @@ func TestAvailabilityHTTP(t *testing.T) {
 		t.Fatal("exclude inactive/outside-hours templates", slots)
 	}
 	want := []bool{true, false, false, false, false, true}
+	wantStatus := []string{"available", "blackout", "booked", "booked", "booked", "available"}
 	for i, raw := range slots {
 		slot := raw.(map[string]any)
-		if slot["available"] != want[i] {
+		if slot["available"] != want[i] || slot["status"] != wantStatus[i] {
 			t.Fatalf("slot %d: %v", i, slot)
 		}
 		start, err := time.Parse(time.RFC3339, slot["startsAt"].(string))
